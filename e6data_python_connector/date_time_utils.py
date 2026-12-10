@@ -235,11 +235,12 @@ def _tz_offset_minutes(tz, ref_seconds=0):
             return int(offset.total_seconds() // 60)
     except (TypeError, AttributeError, ValueError):
         pass
-    # Fallback for named timezones: probe with a reference datetime.
+    # Fallback for named timezones: the offset in force at that UTC instant.
     try:
-        from datetime import datetime as _dt
-        probe = _dt.utcfromtimestamp(max(0, min(ref_seconds, 253370764800)))  # clamp to year 9999
-        offset = tz.utcoffset(probe)
+        from datetime import datetime as _dt, timedelta as _td
+        seconds = max(-62104060800, min(ref_seconds, 253370764800))  # clamp to years 2-9999
+        probe = _dt(1970, 1, 1) + _td(seconds=seconds)
+        offset = tz.fromutc(probe.replace(tzinfo=tz)).utcoffset()
         if offset is not None:
             return int(offset.total_seconds() // 60)
     except Exception:
