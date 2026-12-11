@@ -147,6 +147,23 @@ def test_timezone_vectors(constant,zone,expected):
 
 
 @pytest.mark.parametrize('constant',[False,True])
+@pytest.mark.parametrize('micros,expected',[
+    (-2191635740000000,'1900-07-20T15:17:40.000-05:00'),  # 1900-07-20T20:17:40Z, before pytz's 1901 table start
+    (-14182940000000,'1969-07-20T16:17:40.000-04:00'),    # 1969-07-20T20:17:40Z, daylight time before 1970
+    (1772951400000000,'2026-03-08T01:30:00.000-05:00'),   # 2026-03-08T06:30:00Z, just before clocks go forward
+])
+def test_named_timezone_vectors_use_the_offset_at_each_instant(constant,micros,expected):
+    zone='America/New_York'
+    data=(wire.Data(timeConstantData=wire.TimeConstantData(micros,zone)) if constant else
+          wire.Data(timeData=wire.TimeData([micros,micros],[zone,zone])))
+    vector=wire.Vector(2,wire.VectorType.TIMESTAMP_TZ,[False,False],data,constant)
+    assert decoder.get_column_from_chunk(vector)==[expected,expected]
+    transport=TMemoryBuffer()
+    wire.Chunk(size=2,vectors=[vector]).write(TBinaryProtocol(transport))
+    assert decoder.read_rows_from_chunk(['ts'],transport.getvalue())==[[expected],[expected]]
+
+
+@pytest.mark.parametrize('constant',[False,True])
 def test_decimal_vectors_use_signed_unscaled_big_integer_and_scale(constant):
     raw=(-12345).to_bytes(16,'big',signed=True)
     data=(wire.Data(numericDecimal128ConstantData=wire.NumericDecimal128ConstantData(raw,2)) if constant else
