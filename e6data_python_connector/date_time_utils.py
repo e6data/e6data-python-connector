@@ -207,6 +207,29 @@ def _format_iso_year(year):
     return "-{:04d}".format(abs(year)) if abs(year) <= 9999 else "-{}".format(abs(year))
 
 
+_FULL_ZONEINFO_CACHE = {}
+
+
+def _full_zoneinfo(name):
+    """
+    Return a zoneinfo.ZoneInfo for the named pytz zone, built from the tz file
+    pytz ships so the data version matches pytz, or None when zoneinfo is not
+    available (Python < 3.9) or the zone can't be loaded.
+    """
+    if not name:
+        return None
+    if name not in _FULL_ZONEINFO_CACHE:
+        zone = None
+        try:
+            import zoneinfo
+            with pytz.open_resource(name) as fp:
+                zone = zoneinfo.ZoneInfo.from_file(fp, key=name)
+        except Exception:
+            zone = None
+        _FULL_ZONEINFO_CACHE[name] = zone
+    return _FULL_ZONEINFO_CACHE[name]
+
+
 def _tz_offset_minutes(tz, ref_seconds=0):
     """
     Best-effort extraction of a UTC offset (in whole minutes) from a pytz tzinfo.
@@ -214,10 +237,14 @@ def _tz_offset_minutes(tz, ref_seconds=0):
     Used by the datetime formatter to apply the zone numerically, instead of
     constructing a Python datetime (which can't represent years > 9999). Tries
     tz.utcoffset(None) first — works directly for pytz.UTC and pytz.FixedOffset,
-    which is what timezone_from_offset() actually returns in practice. Falls
-    back to probing tz.utcoffset(<reference datetime>) for named zones, with
-    the probe seconds clamped to [0, year-9999] so it never hits the Python
-    datetime ceiling.
+    which is what timezone_from_offset() actually returns in practice. For named
+    zones it falls back to the offset in force at the UTC instant ref_seconds,
+    with the instant clamped to years 2-9999 so it never hits the Python
+    datetime limits. That lookup reads the zone's full transition table with
+    zoneinfo (Python 3.9+), from the tz file pytz ships, because pytz itself only
+    reads the 32-bit part of the file and so has no transitions before
+    1901-12-13 (it would give New York its 1883 local mean time in 1900). Where
+    zoneinfo isn't available it asks pytz with tz.fromutc().
 
     Args:
         tz: A tzinfo / pytz timezone object, or None.
@@ -240,7 +267,11 @@ def _tz_offset_minutes(tz, ref_seconds=0):
         from datetime import datetime as _dt, timedelta as _td
         seconds = max(-62104060800, min(ref_seconds, 253370764800))  # clamp to years 2-9999
         probe = _dt(1970, 1, 1) + _td(seconds=seconds)
-        offset = tz.fromutc(probe.replace(tzinfo=tz)).utcoffset()
+        zone = _full_zoneinfo(getattr(tz, 'zone', None))
+        if zone is not None:
+            offset = zone.fromutc(probe.replace(tzinfo=zone)).utcoffset()
+        else:
+            offset = tz.fromutc(probe.replace(tzinfo=tz)).utcoffset()
         if offset is not None:
             return int(offset.total_seconds() // 60)
     except Exception:
