@@ -213,21 +213,29 @@ _FULL_ZONEINFO_CACHE = {}
 def _full_zoneinfo(name):
     """
     Return a zoneinfo.ZoneInfo for the named pytz zone, built from the tz file
-    pytz ships so the data version matches pytz, or None when zoneinfo is not
-    available (Python < 3.9) or the zone can't be loaded.
+    pytz ships so the data version matches pytz, or None when the zone can't be
+    loaded. Python 3.8 has no zoneinfo, so there it comes from backports.zoneinfo.
     """
     if not name:
         return None
     if name not in _FULL_ZONEINFO_CACHE:
         zone = None
         try:
-            import zoneinfo
+            try:
+                import zoneinfo
+            except ImportError:
+                from backports import zoneinfo
             with pytz.open_resource(name) as fp:
                 zone = zoneinfo.ZoneInfo.from_file(fp, key=name)
         except Exception:
             zone = None
         _FULL_ZONEINFO_CACHE[name] = zone
     return _FULL_ZONEINFO_CACHE[name]
+
+
+def _nearest_minute(offset):
+    """Round a UTC offset (timedelta) to whole minutes, half a minute up, as pytz does."""
+    return int((offset.total_seconds() + 30) // 60)
 
 
 def _tz_offset_minutes(tz, ref_seconds=0):
@@ -241,10 +249,12 @@ def _tz_offset_minutes(tz, ref_seconds=0):
     zones it falls back to the offset in force at the UTC instant ref_seconds,
     with the instant clamped to years 2-9999 so it never hits the Python
     datetime limits. That lookup reads the zone's full transition table with
-    zoneinfo (Python 3.9+), from the tz file pytz ships, because pytz itself only
-    reads the 32-bit part of the file and so has no transitions before
-    1901-12-13 (it would give New York its 1883 local mean time in 1900). Where
-    zoneinfo isn't available it asks pytz with tz.fromutc().
+    zoneinfo, from the tz file pytz ships, because pytz itself only reads the
+    32-bit part of the file and so has no transitions before 1901-12-13 (it would
+    give New York its 1883 local mean time in 1900). If the zone can't be loaded
+    that way it asks pytz with tz.fromutc(). Old offsets can include seconds
+    (Manaus was -04:00:04 until 1914), so the result is rounded to the nearest
+    minute.
 
     Args:
         tz: A tzinfo / pytz timezone object, or None.
@@ -259,7 +269,7 @@ def _tz_offset_minutes(tz, ref_seconds=0):
     try:
         offset = tz.utcoffset(None)
         if offset is not None:
-            return int(offset.total_seconds() // 60)
+            return _nearest_minute(offset)
     except (TypeError, AttributeError, ValueError):
         pass
     # Fallback for named timezones: the offset in force at that UTC instant.
@@ -273,7 +283,7 @@ def _tz_offset_minutes(tz, ref_seconds=0):
         else:
             offset = tz.fromutc(probe.replace(tzinfo=tz)).utcoffset()
         if offset is not None:
-            return int(offset.total_seconds() // 60)
+            return _nearest_minute(offset)
     except Exception:
         pass
     return 0

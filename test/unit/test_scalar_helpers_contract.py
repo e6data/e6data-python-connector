@@ -52,6 +52,9 @@ def test_named_timezone_and_invalid_probe():
 
 @pytest.mark.parametrize('utc,zone,expected', [
     ('1900-07-20T20:17:40', 'America/New_York', '1900-07-20T15:17:40.000-05:00'),  # before pytz's 1901 table start
+    ('1900-01-01T12:00:00', 'America/Manaus', '1900-01-01T08:00:00.000-04:00'),  # offset was -04:00:04
+    ('1900-01-01T12:00:00', 'Europe/Paris', '1900-01-01T12:09:00.000+00:09'),  # offset was +00:09:21
+    ('1900-01-01T12:00:00', 'Asia/Kolkata', '1900-01-01T17:21:00.000+05:21'),  # offset was +05:21:10
     ('1969-07-20T20:17:40', 'America/New_York', '1969-07-20T16:17:40.000-04:00'),  # summer before 1970
     ('2026-03-08T06:30:00', 'America/New_York', '2026-03-08T01:30:00.000-05:00'),  # just before clocks go forward
     ('2026-11-01T05:30:00', 'America/New_York', '2026-11-01T01:30:00.000-04:00'),  # just before clocks go back

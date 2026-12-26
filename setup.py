@@ -48,6 +48,7 @@ setuptools.setup(
         'python-dateutil>=2.9.0',
         'pycryptodome>=3.19.1',
         'pytz>=2024.1',
+        'backports.zoneinfo>=0.2.1; python_version < "3.9"',
         'thrift>=0.20.0',
         'grpcio>=1.65.1',
         'grpcio-tools>=1.65.1',
