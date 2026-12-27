@@ -12,7 +12,7 @@
 
 import setuptools
 
-VERSION = (3, 0, 3,)
+VERSION = (3, 0, 4,)
 
 
 def get_long_desc():
