@@ -50,6 +50,22 @@ def test_named_timezone_and_invalid_probe():
         dates.timezone_from_offset('+25:00')
 
 
+@pytest.mark.parametrize('utc,zone,expected', [
+    ('1900-07-20T20:17:40', 'America/New_York', '1900-07-20T15:17:40.000-05:00'),  # before pytz's 1901 table start
+    ('1900-01-01T12:00:00', 'America/Manaus', '1900-01-01T08:00:00.000-04:00'),  # offset was -04:00:04
+    ('1900-01-01T12:00:00', 'Europe/Paris', '1900-01-01T12:09:00.000+00:09'),  # offset was +00:09:21
+    ('1900-01-01T12:00:00', 'Asia/Kolkata', '1900-01-01T17:21:00.000+05:21'),  # offset was +05:21:10
+    ('1969-07-20T20:17:40', 'America/New_York', '1969-07-20T16:17:40.000-04:00'),  # summer before 1970
+    ('2026-03-08T06:30:00', 'America/New_York', '2026-03-08T01:30:00.000-05:00'),  # just before clocks go forward
+    ('2026-11-01T05:30:00', 'America/New_York', '2026-11-01T01:30:00.000-04:00'),  # just before clocks go back
+    ('2026-04-04T16:30:00', 'Australia/Sydney', '2026-04-05T02:30:00.000+10:00'),  # just after clocks go back
+    ('2026-07-01T12:00:00', 'Europe/Berlin', '2026-07-01T14:00:00.000+02:00'),
+])
+def test_named_timezone_uses_the_offset_in_force_at_that_instant(utc, zone, expected):
+    micros = int(dt.datetime.fromisoformat(utc).replace(tzinfo=dt.timezone.utc).timestamp()) * 1_000_000
+    assert dates.format_iso_datetime_from_epoch_micros(micros, tz=dates.timezone_from_offset(zone)) == expected
+
+
 @pytest.mark.parametrize('value,expected', [(None,'%Y-%m-%d %H:%M:%S'),('','%Y-%m-%d %H:%M:%S'),('yyyy','%Y'),('MM','%m'),('dd','%d'),('HH','%H'),('mm','%M'),('ss','%S')])
 def test_named_date_formats(value, expected):
     assert dates.get_format(value) == expected
